@@ -57,7 +57,33 @@ func test_snapping() -> void:
 			return
 	check(true, "moving and turning with keys always keeps the piece stuck to the tunnel")
 	var live: Array = main._tunnel_root.get_children().filter(func(c): return not c.is_queued_for_deletion())
-	check(live.size() == 2 and live[1].mesh != null, "the tunnel casts a shadow on the goal face")
+	check(live.size() == 3 and live[2].mesh != null, "the tunnel has outlines and casts a shadow on the goal face")
+
+
+## Plays random games with keys and checks that no cell is ever filled twice.
+func test_no_overlap() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var keys := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_E, KEY_Q, KEY_X, KEY_Y, KEY_Z]
+	var ok := true
+	for game in 3:
+		main.new_game()
+		var expected := 1
+		for move in 1500:
+			if main.player.has_won:
+				break
+			key(keys[rng.randi_range(0, keys.size() - 1)], rng.randf() < 0.3)
+			if rng.randf() < 0.15:
+				var cells: Array = main.piece.cells()
+				var free := true
+				for c in cells:
+					free = free and main.state.grid.owner_of(c) == -1
+				if main.try_place():
+					expected += cells.size()
+					ok = ok and free
+		ok = ok and main.state.grid.cells_of(0).size() == expected
+	check(ok, "random play never puts a piece into the existing tunnel")
+	main.new_game()
 
 
 func test_mouse() -> void:
@@ -131,6 +157,7 @@ func _process(_delta: float) -> bool:
 	check(main._tunnel_material.albedo_color.a == 1.0, "other views make the tunnel solid again")
 
 	test_snapping()
+	test_no_overlap()
 	test_mouse()
 
 	# Put a known piece straight under the start and place it with Space.
