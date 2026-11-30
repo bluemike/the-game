@@ -8,6 +8,7 @@ const Pieces := preload("res://scripts/pieces.gd")
 const Piece := preload("res://scripts/piece.gd")
 const OrbitCamera := preload("res://scripts/orbit_camera.gd")
 const CellMesh := preload("res://scripts/cell_mesh.gd")
+const Grid := preload("res://scripts/grid.gd")
 
 ## Size of the play cube in cells.
 @export var grid_size := Vector3i(24, 24, 24)
@@ -80,6 +81,12 @@ var _rings: Array[MeshInstance3D] = []
 var _ring_materials: Array[StandardMaterial3D] = []
 var _hover_ring := -1
 
+# Snapping: the piece only ever sits where it could be placed.
+var _tunnel_version := 0
+var _valid_key := ""
+var _valid_cache: Array[Vector3i] = []
+var _tunnel_shadow_material: StandardMaterial3D
+
 
 func _ready() -> void:
 	rng.randomize()
@@ -109,8 +116,8 @@ func new_game() -> void:
 	camera.setup(Vector3(grid_size) / 2.0, float(grid_size[grid_size.max_axis_index()]),
 		_cell_centre(player.start_cell), goal_point)
 	_apply_view_style()
-	_deal_piece()
 	_rebuild_tunnel()
+	_deal_piece()
 
 
 # --- Game actions -----------------------------------------------------------
@@ -118,27 +125,86 @@ func new_game() -> void:
 func _deal_piece() -> void:
 	piece = Piece.new(next_name, Pieces.SHAPES[next_name])
 	next_name = Pieces.random_name(piece_sizes, rng)
-	piece.origin = _spawn_origin()
+	piece.origin = _spawn_target()
 	piece.clamp_into(grid_size)
+	_snap_near(Vector3(piece.origin))
 	selected = false
 	_refresh()
 
 
-## New pieces appear just beyond the deepest point of the tunnel. If that
-## spot doesn't fit, nearby spots are tried so the player starts close to a fit.
-func _spawn_origin() -> Vector3i:
+## New pieces appear stuck to the tunnel, as close as possible to a spot just
+## beyond its deepest point.
+func _spawn_target() -> Vector3i:
 	var best := player.start_cell
 	for c in state.grid.cells_of(player.id):
 		if player.progress_of(c) > player.progress_of(best):
 			best = c
-	var preferred := best + player.dig_direction * 2
-	var probe := Piece.new(piece.shape_name, Pieces.SHAPES[piece.shape_name])
-	for depth in [2, 1, 3]:
-		for side in [Vector3i.ZERO, Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-			probe.origin = best + player.dig_direction * depth + side
-			if state.check_placement(player, probe.cells()) == "":
-				return probe.origin
-	return preferred
+	return best + player.dig_direction * 2
+
+
+# --- Snapping ---------------------------------------------------------------
+# A piece can only be placed touching the tunnel, so it is never shown
+# anywhere else: every move, turn or drag jumps to the nearest spot where it
+# fits. The spots are worked out from the tunnel's free neighbour cells.
+
+## Every origin where the piece, turned as it is now, would fit.
+func valid_origins() -> Array[Vector3i]:
+	var key := "%d|%s" % [_tunnel_version, str(piece.offsets)]
+	if key == _valid_key:
+		return _valid_cache
+	var seen := {}
+	var out: Array[Vector3i] = []
+	var saved := piece.origin
+	for t in state.grid.cells_of(player.id):
+		for d in Grid.NEIGHBOURS:
+			var n: Vector3i = t + d
+			if not state.grid.is_free(n):
+				continue
+			for o in piece.offsets:
+				var origin: Vector3i = n - o
+				if seen.has(origin):
+					continue
+				seen[origin] = true
+				piece.origin = origin
+				if state.check_placement(player, piece.cells()) == "":
+					out.append(origin)
+	piece.origin = saved
+	_valid_key = key
+	_valid_cache = out
+	return out
+
+
+## Moves the piece to the fitting spot closest to target. False if none exists.
+func _snap_near(target: Vector3) -> bool:
+	var best := Vector3i.ZERO
+	var best_dist := INF
+	for o in valid_origins():
+		var d := Vector3(o).distance_squared_to(target)
+		if d < best_dist:
+			best_dist = d
+			best = o
+	if best_dist == INF:
+		return false
+	piece.origin = best
+	return true
+
+
+## Jumps to the next fitting spot in a direction, preferring spots straight
+## ahead over spots off to the side. Stays put if there is none.
+func _snap_step(dir: Vector3i) -> void:
+	var best := piece.origin
+	var best_score := INF
+	for o in valid_origins():
+		var delta := o - piece.origin
+		var along := delta.x * dir.x + delta.y * dir.y + delta.z * dir.z
+		if along <= 0:
+			continue
+		var side := Vector3(delta - dir * along).length()
+		var score := along + side * 3.0
+		if score < best_score:
+			best_score = score
+			best = o
+	piece.origin = best
 
 
 func try_place() -> bool:
@@ -181,16 +247,18 @@ func move_relative(screen_x: int, screen_y: int) -> void:
 func _move(step: Vector3i) -> void:
 	if player.has_won:
 		return
-	piece.move(step)
-	piece.clamp_into(grid_size)
+	_snap_step(step)
 	_refresh()
 
 
 func rotate_piece(axis: int, direction: int) -> void:
 	if player.has_won:
 		return
+	var before := piece.centre()
 	piece.rotate_90(axis, direction)
-	piece.clamp_into(grid_size)
+	# Keep the turned piece where it was, as far as it can still fit there.
+	var shift := before - piece.centre()
+	_snap_near(Vector3(piece.origin) + shift)
 	_refresh()
 
 
@@ -356,8 +424,7 @@ func _drag_piece_to(screen_pos: Vector2) -> void:
 	else:
 		step.y = 0
 	var old := piece.origin
-	piece.origin = _drag_start_origin + step
-	piece.clamp_into(grid_size)
+	_snap_near(Vector3(_drag_start_origin + step))
 	if piece.origin != old:
 		_refresh(false)
 
@@ -483,12 +550,14 @@ func _build_environment() -> void:
 	_ghost_bad = _material(Color(1.0, 0.3, 0.3, 0.55))
 	_ghost_bad.emission_enabled = true
 	_ghost_bad.emission = Color(0.5, 0.08, 0.08)
-	_shadow_material = _material(Color(1, 1, 1, 0.25), true)
+	_shadow_material = _material(Color(1, 1, 1, 0.45), true)
 
 
 func _build_player_materials() -> void:
 	_tunnel_material = _material(Color.WHITE)
 	_tunnel_material.vertex_color_use_as_albedo = true
+	_tunnel_shadow_material = _material(player.color.darkened(0.2), true)
+	_tunnel_shadow_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var s := Vector3.ONE * 0.9
 	s[player.goal_axis] = 0.04
 	_shadow_mesh.size = s
@@ -631,6 +700,44 @@ func _rebuild_tunnel() -> void:
 	mi.mesh = mesh
 	mi.material_override = _tunnel_material
 	_tunnel_root.add_child(mi)
+	_tunnel_version += 1
+	_build_tunnel_shadow()
+
+
+## Where the tunnel already is, tinted onto the goal face like a shadow.
+func _build_tunnel_shadow() -> void:
+	var axis := player.goal_axis
+	var u := (axis + 1) % 3
+	var v := (axis + 2) % 3
+	var face := _goal_face_coordinate(0.005)
+	var spots := {}
+	for c in state.grid.cells_of(player.id):
+		var key := c
+		key[axis] = 0
+		spots[key] = true
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for key in spots:
+		var corners: Array[Vector3] = []
+		for q in [Vector2(0.05, 0.05), Vector2(0.95, 0.05), Vector2(0.95, 0.95), Vector2(0.05, 0.95)]:
+			var p := Vector3(key)
+			p[axis] = face
+			p[u] += q.x
+			p[v] += q.y
+			corners.append(p)
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.add_vertex(corners[i])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _tunnel_shadow_material
+	_tunnel_root.add_child(mi)
+
+
+## Coordinate on the goal axis just inside the goal face, lifted by `lift`.
+func _goal_face_coordinate(lift: float) -> float:
+	if player.goal_at_max:
+		return float(grid_size[player.goal_axis]) - lift
+	return lift
 
 
 ## Redraws the ghost piece, its shadow on the goal face, the rings and the HUD.
@@ -650,7 +757,7 @@ func _refresh(follow := true) -> void:
 			shadow.mesh = _shadow_mesh
 			shadow.material_override = _shadow_material
 			var p := _cell_centre(cell)
-			p[player.goal_axis] = float(grid_size[player.goal_axis]) + 0.03 if player.goal_at_max else -0.03
+			p[player.goal_axis] = _goal_face_coordinate(0.03)  # sits on top of the tunnel's shadow
 			shadow.position = p
 			_ghost_root.add_child(shadow)
 		if follow and _drag != Drag.PIECE:

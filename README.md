@@ -74,11 +74,13 @@ The keys are read by their letter, so on a Swiss/German keyboard **Y** and
 
 ## How it plays
 
-- The ghost piece is **green** when it can be placed and **red** when it can't.
-  The panel on the left says why (outside the cube, overlapping, or not
-  touching the tunnel).
+- The piece **sticks to your tunnel**. It can only be placed touching the
+  tunnel, so it is never shown anywhere else: every move, turn or drag jumps
+  to the nearest spot where it fits. It is green when it fits; it only turns
+  red if there is no fitting spot at all for that piece and orientation.
 - A piece may touch **any** part of your tunnel, not only the last piece.
-- A faint shadow on the gold goal face shows where the piece is above it.
+- The gold goal face shows a **blue shadow** of the tunnel so far, and a white
+  shadow of the piece, so you can see where you are above the goal.
 - You win as soon as any cell of the tunnel reaches the bottom (gold) face.
 
 ## Changing the setup
