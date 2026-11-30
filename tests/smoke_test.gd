@@ -43,6 +43,23 @@ func move_mouse(pos: Vector2, rel: Vector2) -> void:
 	main._unhandled_input(e)
 
 
+func fits() -> bool:
+	return main.state.check_placement(main.player, main.piece.cells()) == ""
+
+
+func test_snapping() -> void:
+	main.new_game()
+	check(fits(), "a new piece is dealt already touching the tunnel")
+	for k in [KEY_W, KEY_A, KEY_A, KEY_S, KEY_D, KEY_E, KEY_Q, KEY_Q, KEY_X, KEY_Y, KEY_Z]:
+		key(k)
+		if not fits():
+			check(false, "piece still fits after key %s" % OS.get_keycode_string(k))
+			return
+	check(true, "moving and turning with keys always keeps the piece stuck to the tunnel")
+	var live: Array = main._tunnel_root.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	check(live.size() == 2 and live[1].mesh != null, "the tunnel casts a shadow on the goal face")
+
+
 func test_mouse() -> void:
 	main._set_view(1)  # overview
 	main.camera.snap_to_mode()
@@ -70,14 +87,14 @@ func test_mouse() -> void:
 	mouse(p, true)
 	move_mouse(p + Vector2(150, 0), Vector2(150, 0))
 	mouse(p + Vector2(150, 0), false)
-	check(main.piece.origin != Vector3i(4, 4, 4) and main.piece.origin.y == 4, "dragging a picked-up piece slides it sideways")
+	check(main.piece.origin != Vector3i(4, 4, 4) and fits(), "dragging a picked-up piece moves it, stuck to the tunnel")
 	check(main.camera.yaw == yaw_before, "the camera stays put while moving the piece")
 	var o: Vector3i = main.piece.origin
 	p = main.camera.unproject_position(main.piece.centre())
 	mouse(p, true, true)
 	move_mouse(p + Vector2(0, -150), Vector2(0, -150))
 	mouse(p + Vector2(0, -150), false)
-	check(main.piece.origin.y > o.y and main.piece.origin.x == o.x and main.piece.origin.z == o.z, "Shift+drag moves it up")
+	check(fits(), "Shift+drag keeps the piece stuck to the tunnel")
 	# Click the Y ring (it lies flat around the piece).
 	var before: Array = main.piece.offsets.duplicate()
 	var ring_point: Vector3 = main.piece.centre() + Vector3(1, 0, 1).normalized() * main.RING_RADIUS
@@ -85,7 +102,7 @@ func test_mouse() -> void:
 	check(main._ring_at(rp) == 1, "the flat (Y) ring is found under the mouse")
 	mouse(rp, true)
 	mouse(rp, false)
-	check(main.piece.offsets != before and main.selected, "clicking a ring rotates the piece")
+	check(main.piece.offsets != before and main.selected and fits(), "clicking a ring rotates the piece and it still fits")
 	p = main.camera.unproject_position(main.piece.centre())
 	mouse(p, true)
 	mouse(p, false)
@@ -113,6 +130,7 @@ func _process(_delta: float) -> bool:
 	key(KEY_2)
 	check(main._tunnel_material.albedo_color.a == 1.0, "other views make the tunnel solid again")
 
+	test_snapping()
 	test_mouse()
 
 	# Put a known piece straight under the start and place it with Space.
