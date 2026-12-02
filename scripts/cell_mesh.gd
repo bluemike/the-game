@@ -44,3 +44,53 @@ static func _add_face(st: SurfaceTool, cell: Vector3i, dir: Vector3i, color: Col
 	st.set_color(color)
 	for i in order:
 		st.add_vertex(corners[i])
+
+
+## Lines along the outline of the shape: where it turns a corner or bends
+## inwards. Flat stretches stay unbroken, so cells don't look separated.
+static func build_edges(cells: Array, color: Color) -> ImmediateMesh:
+	var filled := {}
+	for c in cells:
+		filled[c] = true
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
+	var count := 0
+	for c in cells:
+		for d in DIRECTIONS:
+			if filled.has(c + d):
+				continue  # no face here
+			for e in DIRECTIONS:
+				if e == d or e == -d:
+					continue
+				var n: Vector3i = c + e
+				# The face continues flat into the neighbour: no line.
+				if filled.has(n) and not filled.has(n + d):
+					continue
+				_add_edge(im, c, d, e, color)
+				count += 1
+	if count == 0:
+		im.surface_add_vertex(Vector3.ZERO)
+		im.surface_add_vertex(Vector3.ZERO)
+	im.surface_end()
+	return im
+
+
+static func _add_edge(im: ImmediateMesh, c: Vector3i, d: Vector3i, e: Vector3i, color: Color) -> void:
+	var a := _axis(d)
+	var b := _axis(e)
+	var w := 3 - a - b
+	var p := Vector3(c)
+	p[a] += 1.0 if d[a] > 0 else 0.0
+	p[b] += 1.0 if e[b] > 0 else 0.0
+	# Nudge the line just outside the surface so it isn't hidden by it.
+	p += (Vector3(d) + Vector3(e)) * 0.006
+	var q := p
+	q[w] += 1.0
+	im.surface_set_color(color)
+	im.surface_add_vertex(p)
+	im.surface_set_color(color)
+	im.surface_add_vertex(q)
+
+
+static func _axis(v: Vector3i) -> int:
+	return 0 if v.x != 0 else (1 if v.y != 0 else 2)

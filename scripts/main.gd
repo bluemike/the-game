@@ -86,6 +86,8 @@ var _tunnel_version := 0
 var _valid_key := ""
 var _valid_cache: Array[Vector3i] = []
 var _tunnel_shadow_material: StandardMaterial3D
+var _edge_material: StandardMaterial3D
+var _ghost_xray: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -340,7 +342,10 @@ func _apply_view_style() -> void:
 	for l in _face_labels:
 		l.visible = not tunnel_view  # they would sit right on the line of sight
 	_tunnel_material.albedo_color.a = alpha
-	_tunnel_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if alpha < 1.0 \
+	# The depth pre-pass draws only the front surface of the tunnel. Plain
+	# transparency would show its inner and back faces too, which looks as
+	# if pieces were pushed into each other.
+	_tunnel_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS if alpha < 1.0 \
 		else BaseMaterial3D.TRANSPARENCY_DISABLED
 
 
@@ -551,11 +556,16 @@ func _build_environment() -> void:
 	_ghost_bad.emission_enabled = true
 	_ghost_bad.emission = Color(0.5, 0.08, 0.08)
 	_shadow_material = _material(Color(1, 1, 1, 0.45), true)
+	_ghost_xray = _material(Color(1, 1, 1, 0.18), true)
+	_ghost_xray.no_depth_test = true
+	_ghost_xray.render_priority = 1
 
 
 func _build_player_materials() -> void:
 	_tunnel_material = _material(Color.WHITE)
 	_tunnel_material.vertex_color_use_as_albedo = true
+	_edge_material = _material(Color.WHITE, true)
+	_edge_material.vertex_color_use_as_albedo = true
 	_tunnel_shadow_material = _material(player.color.darkened(0.2), true)
 	_tunnel_shadow_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var s := Vector3.ONE * 0.9
@@ -700,6 +710,10 @@ func _rebuild_tunnel() -> void:
 	mi.mesh = mesh
 	mi.material_override = _tunnel_material
 	_tunnel_root.add_child(mi)
+	var edges := MeshInstance3D.new()
+	edges.mesh = CellMesh.build_edges(state.grid.cells_of(player.id), Color(0.03, 0.06, 0.15))
+	edges.material_override = _edge_material
+	_tunnel_root.add_child(edges)
 	_tunnel_version += 1
 	_build_tunnel_shadow()
 
@@ -752,6 +766,13 @@ func _refresh(follow := true) -> void:
 		ghost.mesh = CellMesh.build(piece.cells(), func(_c: Vector3i) -> Color: return Color.WHITE)
 		ghost.material_override = _ghost_ok if reason == "" else _ghost_bad
 		_ghost_root.add_child(ghost)
+		# A faint copy drawn on top of everything, so the piece stays visible
+		# when it is behind the tunnel.
+		var xray := MeshInstance3D.new()
+		xray.mesh = ghost.mesh
+		_ghost_xray.albedo_color = Color(ghost.material_override.albedo_color, 0.18)
+		xray.material_override = _ghost_xray
+		_ghost_root.add_child(xray)
 		for cell in piece.cells():
 			var shadow := MeshInstance3D.new()
 			shadow.mesh = _shadow_mesh
