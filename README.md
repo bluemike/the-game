@@ -1,10 +1,10 @@
 # THE-GAME
 
 A 3D tunnel-building puzzle. The play area is a cube made of small cells.
-You start in the centre of the top face of a 24x24x24 cube and must dig a tunnel to the bottom
-face using flat pieces (up to 3x3 cells). Each new piece must touch your
-tunnel somewhere. Later, several players will dig crossing tunnels and block
-each other.
+You start in the centre of the top face of a 24x24x24 cube and must dig a
+tunnel to the bottom face, one 1x1x1 cube at a time. You stand inside the
+tunnel yourself and can extend it at any wall. Later, several players will dig
+crossing tunnels and block each other.
 
 ![Prototype screenshot](docs/screenshot.png)
 
@@ -34,65 +34,58 @@ Game tab's **⋮** menu and turn off embedding.
 
 ## Controls
 
-### Mouse
+**Space** switches between the two views. **H** hides the help in both.
 
-The mouse controls the camera until you click the piece. Then it controls the
-piece until you click again.
+### In the tunnel (main view)
 
 | What | How |
 | --- | --- |
-| Orbit the camera | Drag with the mouse. Right-drag always orbits, even while you hold a piece. Two-finger scroll on a trackpad also works. |
+| Look around | Drag with the mouse, two-finger scroll on a trackpad, or the **arrow keys** |
+| Place a cube | Click a wall. The wall under the mouse is marked green. **Enter** does the same. |
+| Walk | **W A S D**, relative to where you look (look down and press **W** to go down) |
+| Climb up / down | **E** / **Q** (or Page Up / Page Down) |
 | Zoom | Mouse wheel, or pinch on a trackpad |
-| Pick up the piece | Click it. Three coloured rings appear around it. |
-| Slide it sideways | Drag anywhere while it is picked up |
-| Move it up / down | **Shift** + drag |
-| Rotate it | Click a ring: red turns around X, green around Y (vertical), blue around Z. **Shift**-click turns the other way. |
-| Let go | Click again (without dragging). The mouse controls the camera again. |
-| Place it | Double-click the piece, or the **Place** button |
-
-The buttons at the bottom (Place, Skip, Undo, Next view, Restart) do the same
-as the keys below.
-
-### Keyboard
-
-| What | Keys |
-| --- | --- |
-| Move the piece | **W A S D** (moves relative to where the camera looks) |
-| Move up / down | **E** / **Q** (or Page Up / Page Down) |
-| Rotate the piece | **X**, **Y**, **Z** turn it around that axis. Hold **Shift** to turn the other way. |
-| Place the piece | **Space** or **Enter** |
-| Skip this piece | **N** (you get the "next" piece and a new random one) |
-| Undo last piece | **Backspace** |
+| Undo last cube | **Backspace** |
 | Restart | **R** |
-| Let go of the piece | **Esc** |
-| Orbit / zoom | **Arrow keys** / **+** and **-** |
-| View mode | **1** Overview (whole cube), **2** Start, **3** Follow piece, **4** Through the start at 45° (default; looks through the start face towards the goal face, with a see-through tunnel). **V** or **Tab** cycles. |
-| Show / hide help | **H** |
 
-The keys are read by their letter, so on a Swiss/German keyboard **Y** and
-**Z** are the keys labelled Y and Z.
+You can click any wall you can see, also far away. To dig a straight shaft,
+just keep clicking its end.
+
+Wall colours: **gold** leads to the goal, **green** back to the start, **blue
+and violet** are the sides, **dark red** is the edge of the play cube, where
+you can't dig.
+
+### Outside view
+
+The orange dot shows where you are in the tunnel.
+
+| What | How |
+| --- | --- |
+| Orbit the camera | Drag with the mouse, two-finger scroll, or the **arrow keys**. Right-drag always orbits. |
+| Zoom | Mouse wheel, pinch, or **+** and **-** |
+| Pick up the cube | Click it. It gets a white outline, and the mouse now moves it. |
+| Slide it sideways | Drag while it is picked up, or **W A S D** |
+| Move it up / down | **Shift** + drag, or **E** / **Q** |
+| Let go | Click again (without dragging), or **Esc** |
+| Place it | Double-click the cube, or **Enter** |
+| Undo / restart | **Backspace** / **R** |
+| View mode | **1** Overview, **2** Start, **3** Follow cube, **4** Through the start at 45° (default). **V** or **Tab** cycles. |
 
 ## How it plays
 
-- The piece **sticks to your tunnel**. It can only be placed touching the
-  tunnel, so it is never shown anywhere else: every move, turn or drag jumps
-  to the nearest spot where it fits. It is green when it fits; it only turns
-  red if there is no fitting spot at all for that piece and orientation.
-- A piece may touch **any** part of your tunnel, not only the last piece.
+- Every piece is a single cube. It must share a side with your tunnel, and it
+  may go **anywhere** along the tunnel, not only at the end.
+- In the outside view the cube **sticks to your tunnel**: every move or drag
+  jumps to the nearest spot where it fits.
 - The gold goal face shows a **blue shadow** of the tunnel so far, and a white
-  shadow of the piece, so you can see where you are above the goal.
-- You win as soon as any cell of the tunnel reaches the bottom (gold) face.
+  shadow of the next cube (outside view).
+- You win as soon as the tunnel reaches the bottom (gold) face.
 
 ## Changing the setup
 
 Open `scenes/main.tscn` in Godot and click the **Main** node. In the
-Inspector on the right you can change:
-
-- **Grid Size**: the cube size in cells (default 24 x 24 x 24).
-- **Piece Sizes**: which piece sizes are dealt, by number of cells
-  (default 3, 4 and 5). Set it to just `4` and every piece has 4 cells.
-
-The piece shapes themselves are listed in `scripts/pieces.gd`.
+Inspector on the right you can change **Grid Size**, the size of the play cube
+in cells (default 24 x 24 x 24).
 
 ## Code layout
 
@@ -101,9 +94,8 @@ The piece shapes themselves are listed in `scripts/pieces.gd`.
 | `scripts/grid.gd` | The cube of cells and who owns each cell. |
 | `scripts/player.gd` | A player's start cell, goal face and digging direction. |
 | `scripts/game_state.gd` | The rules: valid placement, placing, undo, win check. No drawing. |
-| `scripts/pieces.gd` | The list of flat piece shapes. |
-| `scripts/piece.gd` | The piece being moved: position and 90° rotations. |
-| `scripts/orbit_camera.gd` | Orbit camera and view modes. |
+| `scripts/tunnel_camera.gd` | First-person camera in the tunnel (main view). |
+| `scripts/orbit_camera.gd` | Orbit camera and its view modes (outside view). |
 | `scripts/cell_mesh.gd` | Draws a group of cells as one solid shape (outside faces only). |
 | `scripts/main.gd` | Builds the scene, reads keyboard and mouse, draws the HUD. |
 

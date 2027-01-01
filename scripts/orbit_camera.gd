@@ -1,9 +1,9 @@
 extends Camera3D
 ## Orbit camera with four view modes. The main script passes it mouse events
-## that are not aimed at the piece (see handle_input); arrow keys orbit too.
+## that are not aimed at the cube (see handle_input); arrow keys orbit too.
 
 enum Mode { OVERVIEW, START, FOLLOW, TUNNEL }
-const MODE_NAMES := ["Overview", "Start", "Follow piece", "Through the start (45°)"]
+const MODE_NAMES := ["Overview", "Start", "Follow cube", "Through the start (45°)"]
 ## Distance from the target in each mode, as a multiple of the cube size.
 const MODE_DISTANCE := [2.3, 1.45, 0.95, 1.6]
 ## Field of view per mode.
@@ -81,6 +81,8 @@ func _desired_distance() -> float:
 
 
 func _process(delta: float) -> void:
+	if not current:
+		return
 	var turn := 1.8 * delta
 	if Input.is_key_pressed(KEY_LEFT):
 		yaw -= turn
@@ -125,8 +127,8 @@ func handle_input(event: InputEvent) -> void:
 	_clamp()
 
 
-func is_dragging() -> bool:
-	return _dragging
+func stop_dragging() -> void:
+	_dragging = false
 
 
 func _clamp() -> void:
@@ -141,7 +143,7 @@ func _apply() -> void:
 
 
 ## The world axis (as a grid step) that is most "forward" for the viewer,
-## flattened onto the floor. Used to move the piece relative to the camera.
+## flattened onto the floor. Used to move the cube relative to the camera.
 func floor_forward() -> Vector3i:
 	# Forward plus screen-up also works when looking straight down.
 	var f := -global_transform.basis.z + global_transform.basis.y
