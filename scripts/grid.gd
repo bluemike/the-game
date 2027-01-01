@@ -46,3 +46,29 @@ func cells_of(player_id: int) -> Array[Vector3i]:
 		if _owners[cell] == player_id:
 			out.append(cell)
 	return out
+
+
+## Follows a line of sight through one player's tunnel until it meets a wall.
+## Returns {"cell": the cell behind that wall, "step": the direction in which
+## the wall was hit}, or an empty dictionary if `from` is not in the tunnel.
+func look_at_wall(from: Vector3, dir: Vector3, player_id: int) -> Dictionary:
+	var cell := Vector3i(from.floor())
+	if owner_of(cell) != player_id or dir.is_zero_approx():
+		return {}
+	var step := Vector3i.ZERO
+	while owner_of(cell) == player_id:
+		# Which side of this cell does the line leave through?
+		var axis := 0
+		var nearest := INF
+		for a in 3:
+			if is_zero_approx(dir[a]):
+				continue
+			var side := float(cell[a] + (1 if dir[a] > 0.0 else 0))
+			var distance := (side - from[a]) / dir[a]
+			if distance < nearest:
+				nearest = distance
+				axis = a
+		step = Vector3i.ZERO
+		step[axis] = 1 if dir[axis] > 0.0 else -1
+		cell += step
+	return {"cell": cell, "step": step}

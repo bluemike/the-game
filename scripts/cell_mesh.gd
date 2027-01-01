@@ -26,7 +26,22 @@ static func build(cells: Array, color_of: Callable) -> ArrayMesh:
 	return st.commit()
 
 
-static func _add_face(st: SurfaceTool, cell: Vector3i, dir: Vector3i, color: Color) -> void:
+## The same shape seen from within: the walls face inwards, one textured square
+## per cell side. color_of(cell, dir) gives the colour of each wall.
+static func build_inside(cells: Array, color_of: Callable) -> ArrayMesh:
+	var filled := {}
+	for c in cells:
+		filled[c] = true
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for c in cells:
+		for dir in DIRECTIONS:
+			if not filled.has(c + dir):
+				_add_face(st, c, dir, color_of.call(c, dir), true)
+	return st.commit()
+
+
+static func _add_face(st: SurfaceTool, cell: Vector3i, dir: Vector3i, color: Color, inside := false) -> void:
 	var a := 0 if dir.x != 0 else (1 if dir.y != 0 else 2)
 	var positive: bool = dir[a] > 0
 	var u := (a + 1) % 3
@@ -39,10 +54,12 @@ static func _add_face(st: SurfaceTool, cell: Vector3i, dir: Vector3i, color: Col
 		q[v] += p.y
 		corners.append(q)
 	# Godot treats clockwise triangles (as seen from outside) as the front.
-	var order := [0, 2, 1, 0, 3, 2] if positive else [0, 1, 2, 0, 2, 3]
-	st.set_normal(Vector3(dir))
+	var order := [0, 2, 1, 0, 3, 2] if positive != inside else [0, 1, 2, 0, 2, 3]
+	var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	st.set_normal(Vector3(-dir if inside else dir))
 	st.set_color(color)
 	for i in order:
+		st.set_uv(uvs[i])
 		st.add_vertex(corners[i])
 
 

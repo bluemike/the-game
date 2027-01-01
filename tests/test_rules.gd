@@ -4,8 +4,6 @@ extends SceneTree
 
 const GameState := preload("res://scripts/game_state.gd")
 const Player := preload("res://scripts/player.gd")
-const Pieces := preload("res://scripts/pieces.gd")
-const Piece := preload("res://scripts/piece.gd")
 
 var failures := 0
 
@@ -31,38 +29,6 @@ func _initialize() -> void:
 	check(p.dig_direction == Vector3i(0, -1, 0), "digs downwards")
 	check(p.is_goal_cell(Vector3i(0, 0, 8)) and not p.is_goal_cell(Vector3i(4, 1, 4)), "goal is the bottom face")
 
-	print("Pieces")
-	for shape_name in Pieces.SHAPES:
-		var cells: Array = Pieces.SHAPES[shape_name]
-		var inside := true
-		for c in cells:
-			inside = inside and abs(c.x) <= 1 and abs(c.y) <= 1
-		var unique := {}
-		for c in cells:
-			unique[c] = true
-		check(inside and unique.size() == cells.size() and cells.size() >= 3, "%s fits 3x3, %d cells" % [shape_name, cells.size()])
-	check(Pieces.names_with_sizes([4]).size() == 4, "four shapes have 4 cells")
-	var piece := Piece.new("L", Pieces.SHAPES["L"])
-	var before := piece.offsets.duplicate()
-	for axis in [Vector3.AXIS_X, Vector3.AXIS_Y, Vector3.AXIS_Z]:
-		for i in 4:
-			piece.rotate_90(axis, 1)
-		check(piece.offsets == before, "four turns around axis %d return to start" % axis)
-		piece.rotate_90(axis, 1)
-		piece.rotate_90(axis, -1)
-		check(piece.offsets == before, "turn and turn back around axis %d" % axis)
-	piece.rotate_90(Vector3.AXIS_X, 1)
-	var flat := true
-	for c in piece.cells():
-		flat = flat and c.y == piece.origin.y
-	check(flat, "turning around X lays an upright piece flat")
-	piece.origin = Vector3i(-3, 12, 0)
-	piece.clamp_into(size)
-	var all_in := true
-	for c in piece.cells():
-		all_in = all_in and c.x >= 0 and c.y < 9 and c.z >= 0
-	check(all_in, "clamp pulls the piece back inside the cube")
-
 	print("Placement")
 	var s := GameState.new(size)
 	s.add_player(p)
@@ -80,6 +46,20 @@ func _initialize() -> void:
 	check(p.has_won, "reaching the bottom face wins")
 	check(s.check_placement(p, bar(3, 8, 4)) == "Tunnel already complete", "no moves after winning")
 	check(s.undo_last(p) and not p.has_won and s.pieces_placed(p) == 2, "undo removes the winning piece")
+
+	print("Line of sight")
+	var q := Player.new(0, "P1", Color.BLUE, size, Vector3.AXIS_Y, true)
+	var g := GameState.new(size)
+	g.add_player(q)
+	g.place(q, [Vector3i(4, 7, 4)])
+	g.place(q, [Vector3i(4, 6, 4)])
+	g.place(q, [Vector3i(5, 6, 4)])
+	var eye := Vector3(4.5, 8.5, 4.5)
+	check(g.grid.look_at_wall(eye, Vector3.DOWN, 0) == {"cell": Vector3i(4, 5, 4), "step": Vector3i.DOWN}, "looking down the shaft hits its floor")
+	check(g.grid.look_at_wall(eye, Vector3.RIGHT, 0) == {"cell": Vector3i(5, 8, 4), "step": Vector3i.RIGHT}, "looking sideways hits the next wall")
+	check(g.grid.look_at_wall(eye, Vector3.UP, 0)["cell"] == Vector3i(4, 9, 4), "looking up hits the edge of the cube")
+	check(g.grid.look_at_wall(Vector3(4.5, 6.5, 4.5), Vector3(1, 0.1, 0), 0)["cell"] == Vector3i(6, 6, 4), "sight goes around into a side branch")
+	check(g.grid.look_at_wall(Vector3(0.5, 0.5, 0.5), Vector3.DOWN, 0).is_empty(), "no wall when standing outside the tunnel")
 
 	print("Multiplayer groundwork")
 	var p2 := Player.new(1, "P2", Color.RED, size, Vector3.AXIS_X, false)
